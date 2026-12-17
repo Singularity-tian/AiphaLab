@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Goal · 收益与回撤试算</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f4f5;color:#172e39;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1010px;margin:3vh auto;padding:0 18px}article{border:1px solid #dce4e8;background:white;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px #1a374109}
+header{padding:21px 30px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e4ebed}
+header strong{display:flex;gap:12px;align-items:center;font-size:19px;letter-spacing:-.4px}
+header span{color:#536771;font-size:13px}#test{display:grid;grid-template-columns:1fr 1fr;gap:48px;padding:22px 34px 14px}
+label{display:flex;justify-content:space-between;align-items:center;font-weight:600}output{font-size:24px;letter-spacing:-.5px}
+#test span,footer{color:#536771;font-size:13px}input{width:100%;margin:10px 0;cursor:pointer;accent-color:#087868}#risk{accent-color:#a16326}
+#presets{padding:2px 34px 8px;display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:13px;padding:6px 13px;border:1px solid #d1dade;border-radius:20px;background:white;color:#324953;cursor:pointer}
+button[aria-pressed=true]{background:#e3f4ee;border-color:#4c9283;color:#09564b}
+button:hover{border-color:#087868}button:focus-visible,input:focus-visible{outline:3px solid #146fd6;outline-offset:3px}
+#graph svg{width:100%;display:block}#detail{display:flex;gap:14px;flex-wrap:wrap;padding:0 34px 22px;align-items:center;font-size:14px}
+#detail select{background:white;font:inherit;padding:6px 12px;border:1px solid #d1dade;color:#172e39;border-radius:10px}
+#detail div{min-width:180px;flex:1}#flow{display:block;color:#536771;font-size:13px}footer{padding:14px 34px 18px;background:#f7f9fa;border-top:1px solid #e4ebed}
+@media(max-width:690px){main{margin:0;padding:0}article{border-radius:0}header{padding:14px 16px}header span{font-size:11px}#test{padding:14px 16px;grid-template-columns:1fr;gap:8px}#presets,#detail,footer{padding-left:16px;padding-right:16px}#graph{overflow:auto}#graph svg{min-width:610px}input{height:24px}button{min-height:36px}}
+</style>
+<main><article>
+<header><strong><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="0" width="28" height="28" rx="8" fill="#087868"/><path d="M6 20L13 7H15L22 20M12 17H16" stroke="white" fill="none" stroke-width="2.5" stroke-linecap="round"/></svg>My Goal</strong><span>首次设置 / 投资目标　·　模拟试算</span></header>
+<div id="test">
+<div><label for="ret">今年想赚多少？<output for="ret" id="rv"></output></label><input type="range" min="0" max="100" value="5" step="1" id="ret"><span id="usd"></span></div>
+<div><label for="risk">从高点跌多少还能接受？<output for="risk" id="dv"></output></label><input type="range" min="0" max="30" value="5" step="1" id="risk"><span id="cost"></span></div></div>
+<div id="presets"><button type="button" data-values="3,5">稳健 3%</button><button type="button" data-values="5,5">目标 5%</button><button type="button" data-values="5,15">对比回撤 15%</button><button type="button" data-values="100,5">试试翻倍</button></div>
+<div id="graph" aria-live="polite"></div>
+<div id="detail"><select id="pick" aria-label="查看一条模拟路径"></select><div><b id="summary" aria-live="polite"></b><span id="flow"></span></div></div>
+<footer>每个点是一条虚构的一年期账户路径，年初均为 10,000 美元，期间无出入金。样本用于解释取舍，不能据此推算未来达标概率。试算不会保存或改变你的投资目标。</footer>
+</article></main>
+<script id="chart">
+const paths = [
+  [10000,9800,9950,10200,10500],
+  [10000,8500,9300,10100,10500],
+  [10000,9900,9970,10100,10200],
+  [10000,9700,9860,10200,10400],
+  [10000,9300,9700,10300,10800],
+  [10000,9000,9200,9500,9700],
+  [10000,7900,9400,11000,11200],
+  [10000,7200,8800,10100,11800]
+]
+const money=n=>Math.round(n).toLocaleString('en-US')
+const series=paths.map((p,i)=>{
+  let peak=p[0],dd=0
+  for(const v of p){peak=Math.max(peak,v);dd=Math.max(dd,(peak-v)/peak)}
+  return {name:String.fromCharCode(65+i),r:Math.round((p.at(-1)/p[0]-1)*100),d:Math.round(dd*100),p}
+})
+const passed=(a,r,d)=>a.r>=r&&a.d<=d
+function goalChart(r,d,active=0){
+  const xmax=30,ymax=r<=18?20:r<=36?40:r<=55?60:110
+  const x=v=>82+v*27,y=v=>332-(v+5)*233/(ymax+5)
+  const n=series.filter(a=>passed(a,r,d)).length
+  const ink='#16313c',sub='#506873',green='#087767',amber='#99501e'
+  const text=(a,b,t,s=14,c=ink,w=400,anchor='start')=>'<text x="'+a+'" y="'+b+'" font-size="'+s+'" font-weight="'+w+'" fill="'+c+'" text-anchor="'+anchor+'">'+t+'</text>'
+  const ln=(a,b,c,e,color,stroke=1,pat='none')=>'<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+e+'" stroke="'+color+'" stroke-width="'+stroke+'" stroke-dasharray="'+pat+'"/>'
+  const dot=(a,b,rad,c)=>'<circle cx="'+a+'" cy="'+b+'" r="'+rad+'" fill="'+c+'"/>'
+  let g='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 958 462" width="958" height="462" role="img" aria-label="目标收益 '+r+'%，可接受回撤 '+d+'%，有 '+n+' 条模拟路径同时满足" font-family="Hiragino Sans GB, PingFang SC, sans-serif"><rect width="958" height="462" fill="#ffffff"/>'
+  g+=text(34,35,'目标收益与最大回撤',22,ink,650)+text(34,61,'一年期模拟  ·  目标收益 '+r+'%   /   可接受回撤 '+d+'%',15,sub)
+  g+=dot(634,36,6,green)+text(648,41,'同时满足',14,green,600)+dot(767,36,6,'#8396a6')+text(780,41,'未同时满足',14,sub)
+  g+='<rect x="82" y="99" width="'+(x(d)-82)+'" height="'+(y(r)-99)+'" fill="#e2f4ec"/>'
+  const ys=ymax===20?[-5,0,5,10,15,20]:ymax===40?[0,10,20,30,40]:ymax===60?[0,15,30,45,60]:[0,25,50,75,100]
+  for(const k of ys)g+=ln(82,y(k),892,y(k),k===0?'#bccdd2':'#dfe7eb')+text(69,y(k)+5,k+'%',13,sub,500,'end')
+  for(let k=0;k<=30;k+=5)g+=ln(x(k),99,x(k),332,'#e4ebee')+text(x(k),354,k+'%',13,sub,500,'middle')
+  g+=text(35,86,'收益率',13,sub)+text(891,376,'最大回撤幅度  →',14,sub,500,'end')
+  g+=ln(82,y(r),892,y(r),green,1.5,'6 5')+ln(x(d),99,x(d),332,amber,1.5,'5 5')
+  g+=text(x(d)+(d>22?-7:7),88,'可接受 '+d+'%',14,amber,600,d>22?'end':'start')
+  g+=text(900,y(r)+5,r+'%',14,green,600)
+  for(const [i,a] of series.entries()){
+    const xx=x(a.d),yy=y(a.r),color=passed(a,r,d)?green:'#758b99'
+    if(active===i)g+=dot(xx,yy,13,'#d5e9fb')+dot(xx,yy,9,'#ffffff')
+    g+=dot(xx,yy,6.5,color)
+    if(i<=1)g+=text(xx,yy-17,a.name+' · 回撤 '+a.d+'%',14,passed(a,r,d)?green:ink,600,'middle')
+    else if(ymax<=40)g+=text(xx+11,yy+4,a.name,13,sub,600)
+  }
+  g+='<rect x="32" y="389" width="894" height="60" rx="10" fill="'+(n?'#eff7f4':'#fff3e7')+'"/>'
+  g+=text(49,414,n?'有 '+n+' 条模拟路径同时满足这两个条件':'当前示例中没有同时满足两个条件的路径',16,n?green:amber,650)
+  g+=text(49,437,n?'A 和 B 最后都赚了 5%，但中途从高点最多分别跌了 2% 和 15%。':(r===100?'一年翻倍要把 10,000 美元变成 20,000 美元。':'')+'可调低收益目标，或考虑给自己更多时间。',14,sub)
+  return g+'</svg>'
+}
+</script>
+<script>
+const el=id=>document.getElementById(id)
+series.forEach(a=>el('pick').add(new Option('模拟路径 '+a.name,a.name)))
+function render(){
+ const r=+el('ret').value,d=+el('risk').value,i=el('pick').selectedIndex
+ el('rv').textContent=r+'%';el('dv').textContent=d+'%'
+ el('usd').textContent='10,000 美元 → '+money(10000*(1+r/100))+' 美元'
+ el('cost').textContent='以 10,000 美元为高点，回落 '+money(10000*d/100)+' 美元'
+ el('graph').innerHTML=goalChart(r,d,i)
+ const a=series[i]
+ el('summary').textContent='收益 '+a.r+'%　最大回撤 '+a.d+'%　'+(passed(a,r,d)?'符合这两个条件':'不符合这两个条件')
+ el('flow').textContent=a.p.map(money).join('  →  ')+' 美元'
+ for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.values===[r,d].join(',')))
+}
+for(const id of ['ret','risk','pick'])el(id).addEventListener('input',render)
+for(const b of document.querySelectorAll('button'))b.addEventListener('click',()=>{
+ const [r,d]=b.dataset.values.split(',')
+ el('ret').value=r;el('risk').value=d;render()
+})
+render()
+</script>
+</html>
